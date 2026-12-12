@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { X, BookOpen, Plus, Upload } from "lucide-react";
 import {
   blank,
+  editRow,
+  scaleEstimates,
   check,
   costs,
   fields,
@@ -146,7 +148,11 @@ export default function RecipeBook({
   }
   function update(p: Partial<Recipe>) {
     if (r) {
-      set({ ...r, ...p });
+      set({
+        ...r,
+        ...p,
+        ...(p.servings ? { rows: scaleEstimates(r.rows, p.servings) } : {}),
+      });
       mark(true);
       say("");
     }
@@ -154,7 +160,7 @@ export default function RecipeBook({
   function change(index: number, p: Partial<Row>) {
     if (r)
       update({
-        rows: r.rows.map((v, i) => (i === index ? { ...v, ...p } : v)),
+        rows: r.rows.map((v, i) => (i === index ? editRow(v, p) : v)),
       });
   }
   async function run(fn: () => Promise<void>) {
@@ -419,6 +425,16 @@ export default function RecipeBook({
                       <p>
                         {r.rows.length} ingredientes · {r.servings} raciones
                       </p>
+                      {r.rows.some((a) => a.estimate) && (
+                        <p>
+                          <button
+                            className="text-button"
+                            onClick={() => show(1)}
+                          >
+                            Revisar cantidades aproximadas
+                          </button>
+                        </p>
+                      )}
                       <label>
                         Emplatado vinculado
                         <select
@@ -506,10 +522,10 @@ export default function RecipeBook({
               {tab === 1 && (
                 <>
                   <p>
-                    Indica las cantidades totales de la receta. Los pesos se
-                    introducen a mano. Al abrir desde el plato se añaden los
-                    nombres visibles nuevos y se conservan las filas anteriores
-                    para revisión.
+                    Las cantidades totales marcadas como aproximadas se calculan
+                    según el tipo, tamaño y número de piezas visibles y las
+                    raciones. Revísalas antes de cocinar. Al editarlas quedan
+                    fijadas.
                   </p>
                   <table>
                     <thead>
@@ -554,6 +570,7 @@ export default function RecipeBook({
                                 change(i, { qty: e.target.value })
                               }
                             />
+                            {a.estimate != null && <small>Aprox.</small>}
                           </td>
                           <td>
                             <select

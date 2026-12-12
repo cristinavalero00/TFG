@@ -1,3 +1,4 @@
+import { itemDepth } from "./composition.ts";
 import {
   newProject,
   newItem,
@@ -50,7 +51,67 @@ export const numbers: Key[] = [
 export function ingredient(name = "", kind = "") {
   return { name, kind, qty: "", unit: "g", price: "" };
 }
-export type Row = ReturnType<typeof ingredient>;
+export type Row = ReturnType<typeof ingredient> & {
+  estimate?: number;
+  manual?: boolean;
+};
+export function editRow(row: Row, patch: Partial<Row>): Row {
+  const next = { ...row, ...patch };
+  if ("qty" in patch || "unit" in patch || "name" in patch) {
+    delete next.estimate;
+    next.manual = true;
+  }
+  return next;
+}
+export function scaleEstimates(rows: Row[], servings: string) {
+  if (!Number.isInteger(+servings) || +servings < 1) return rows;
+  return rows.map((a) =>
+    a.estimate
+      ? { ...a, qty: String(Math.round(a.estimate * +servings * 10) / 10) }
+      : a,
+  );
+}
+// Culinary starting portions for the catalogue's default shapes, per visible piece.
+// The illustration has no calibrated density. Scale gently with its relative volume.
+const portions: Record<string, number> = {
+  zucchini: 15,
+  carrot: 18,
+  broccoli: 25,
+  sprout: 2,
+  tomato: 15,
+  asparagus: 20,
+  salmon: 150,
+  protein: 150,
+  scallop: 30,
+  mushroom: 20,
+  quenelle: 45,
+  flower: 0.5,
+  dot: 1,
+  stroke: 5,
+  base: 30,
+  line: 2,
+  circle: 10,
+  potato: 35,
+  beet: 15,
+  cucumber: 8,
+  pea: 0.3,
+  olive: 5,
+  blueberry: 2,
+  tofu: 25,
+  cheese: 15,
+};
+function perPiece(i: Project["items"][number]) {
+  const resource = resources.find((v) => v.kind === i.kind)!;
+  const factor =
+    ((((i.width / resource.width) * (i.depth ?? itemDepth(i))) /
+      itemDepth(resource)) *
+      i.thickness) /
+    resource.thickness;
+  return (
+    (portions[i.kind] ?? 10) * Math.max(0.1, Math.min(5, Math.sqrt(factor)))
+  );
+}
+
 export function blank() {
   const values = Object.fromEntries(keys.map((k) => [k, ""])) as Record<
     Key,
@@ -80,9 +141,35 @@ export function fromPlate(p: Project, old?: Recipe) {
   r.projectId = p.id;
   if (!old) r.name = p.name;
   r.dish = plates.find((d) => d.id === p.plate)?.name || "";
-  for (const i of p.items)
-    if (!i.hidden && !r.rows.some((a) => norm(a.name) === norm(i.name)))
-      r.rows.push(ingredient(i.name, i.kind));
+  for (const a of r.rows) {
+    if (
+      a.estimate &&
+      +a.qty !== Math.round(a.estimate * +r.servings * 10) / 10
+    ) {
+      delete a.estimate;
+      a.manual = true;
+    }
+  }
+  const sums = new Map<string, number>();
+  for (const i of p.items) {
+    if (i.hidden) continue;
+    const key = norm(i.name);
+    sums.set(key, (sums.get(key) ?? 0) + perPiece(i));
+    if (!r.rows.some((a) => norm(a.name) === key)) {
+      const a = ingredient(i.name, i.kind);
+      if (["dot", "stroke", "base", "line"].includes(i.kind)) a.unit = "ml";
+      r.rows.push(a);
+    }
+  }
+  r.rows = r.rows.filter((a) => !a.estimate || sums.has(norm(a.name)));
+  for (const a of r.rows) {
+    const sum = sums.get(norm(a.name));
+    if (!sum || a.manual || (!a.estimate && a.qty !== "") || a.kind === "omit")
+      continue;
+    if (!["g", "ml"].includes(a.unit)) continue;
+    a.estimate = Math.max(0.1, Math.round(sum * 10) / 10);
+  }
+  r.rows = scaleEstimates(r.rows, r.servings);
   return r;
 }
 export function check(r: Recipe) {

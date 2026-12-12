@@ -6,6 +6,8 @@ import {
   check,
   costs,
   fromPlate,
+  editRow,
+  scaleEstimates,
   layouts,
   suggest,
 } from "../src/recipes.ts";
@@ -87,5 +89,30 @@ test("Se rechazan raciones y cantidades inválidas", () => {
     assert.throws(() => check({ ...r, servings }));
   assert.throws(() =>
     check({ ...r, rows: [{ ...ingredient("Sal"), qty: "-3" }] }),
+  );
+});
+test("Suma piezas visibles y adapta las estimaciones sin modificar la cantidad corregida", () => {
+  const p = newProject();
+  p.items = [
+    newItem("salmon"),
+    newItem("dot"),
+    newItem("dot"),
+    { ...newItem("salmon"), hidden: true },
+  ];
+  const r = fromPlate(p);
+  assert.equal(r.rows[0].qty, "150");
+  assert.equal(r.rows[1].unit, "ml");
+  assert.equal(r.rows[1].qty, "2");
+  r.rows[0] = editRow(r.rows[0], { qty: "123" });
+  r.servings = "3";
+  r.rows = scaleEstimates(r.rows, r.servings);
+  assert.deepEqual(
+    r.rows.map((x) => x.qty),
+    ["123", "6"],
+  );
+  p.items[1].width *= 4;
+  assert.deepEqual(
+    fromPlate(p, r).rows.map((x) => x.qty),
+    ["123", "9"],
   );
 });

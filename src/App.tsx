@@ -1,5 +1,11 @@
 import "./recipe.css";
-import { linkedRecipe, fromPlate } from "./recipes";
+import {
+  linkedRecipe,
+  fromPlate,
+  editRow,
+  units,
+  type Recipe,
+} from "./recipes";
 import { itemDepth, reorderLayer } from "./composition";
 import { ColorAnalysis } from "./ColorAnalysis";
 import {
@@ -616,7 +622,9 @@ export default function App() {
       setExportError("No se ha podido generar la vista previa.");
     }
   }, [dialog, exportView, includeGuides, project, paintReady]);
+  const [printRecipe, print] = useState<Recipe | null>(null);
   const openExport = () => {
+    print(fromPlate(project, linkedRecipe(project.id)));
     setFormat("pdf");
     setExportView("top");
     setIncludeGuides(false);
@@ -678,7 +686,9 @@ export default function App() {
         ensure(15);
         pdf.text(
           printRecipe
-            ? "Ingredientes · " + printRecipe.servings + " raciones"
+            ? "Ingredientes · " +
+                printRecipe.servings +
+                (printRecipe.servings === "1" ? " ración" : " raciones")
             : "Elementos del emplatado",
           18,
           y,
@@ -757,19 +767,18 @@ export default function App() {
       );
     }
   };
-  const printRecipe =
-    dialog === "export" && project ? linkedRecipe(project.id) : undefined;
   const printItems =
-    dialog !== "export" || !project
-      ? []
-      : printRecipe
-        ? fromPlate(project, printRecipe).rows.map(
-            (a) =>
-              a.name +
-              " · " +
-              (a.qty ? a.qty + " " + a.unit : "Cantidad pendiente"),
-          )
-        : project.items.filter((i) => !i.hidden).map((i) => i.name);
+    printRecipe?.rows.map(
+      (a) =>
+        a.name +
+        " · " +
+        (a.qty
+          ? (a.estimate ? "aprox. " : "") +
+            a.qty.replace(".", ",") +
+            " " +
+            a.unit
+          : "Cantidad pendiente"),
+    ) ?? [];
   const globalHeader = (
     <header className="global-header">
       <button className="wordmark" onClick={() => navigate("home")}>
@@ -2321,10 +2330,53 @@ export default function App() {
               </label>
               {format === "pdf" ? (
                 <>
-                  <p className="export-elements">
-                    <strong>Elementos</strong>
-                    {printItems.join(" · ") || "Sin ingredientes"}
-                  </p>
+                  {printRecipe && printRecipe.rows.length > 0 && (
+                    <div className="qty-review">
+                      <strong>
+                        Cantidades · {printRecipe.servings}{" "}
+                        {printRecipe.servings === "1" ? "ración" : "raciones"}
+                      </strong>
+                      <p>
+                        Revisa las estimaciones antes de descargar. Los ajustes
+                        aquí solo afectan a este PDF. Para conservarlos, edita y
+                        guarda la ficha técnica.
+                      </p>
+                      {printRecipe.rows.map((a, i) => {
+                        const adjust = (patch: Partial<typeof a>) =>
+                          print({
+                            ...printRecipe,
+                            rows: printRecipe.rows.map((v, j) =>
+                              i === j ? editRow(v, patch) : v,
+                            ),
+                          });
+                        return (
+                          <div key={i}>
+                            <span>
+                              {a.name}{" "}
+                              {a.estimate != null && <small>aprox.</small>}
+                            </span>
+                            <input
+                              aria-label={"Cantidad PDF de " + a.name}
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={a.qty}
+                              onChange={(e) => adjust({ qty: e.target.value })}
+                            />
+                            <select
+                              aria-label={"Unidad PDF de " + a.name}
+                              value={a.unit}
+                              onChange={(e) => adjust({ unit: e.target.value })}
+                            >
+                              {units.map((u) => (
+                                <option key={u}>{u}</option>
+                              ))}
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <label className="form-field">
                     Notas de montaje (opcional)
                     <textarea
@@ -2391,7 +2443,11 @@ export default function App() {
             <button
               className="button primary"
               onClick={() => void exportFile()}
-              disabled={exporting || !preview}
+              disabled={
+                exporting ||
+                !preview ||
+                (format === "pdf" && printRecipe?.rows.some((a) => +a.qty < 0))
+              }
             >
               {exporting ? (
                 <LoaderCircle className="spin" size={16} />

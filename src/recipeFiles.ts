@@ -22,6 +22,7 @@ const header = [
   "Coste (€)",
   "Cantidad / ración",
   "% coste",
+  "Cantidad aproximada",
 ];
 function download(r: Recipe, b: Blob, ext: string) {
   const a = document.createElement("a");
@@ -60,12 +61,18 @@ export async function output(r: Recipe, format: string) {
     for (const k of keys)
       if (k !== "name" && r[k]) line(fields[k] + " · " + r[k]);
     const c = costs(r);
-    line("Ingredientes para " + r.servings + " raciones", true);
+    line(
+      "Ingredientes para " +
+        r.servings +
+        (r.servings === "1" ? " ración" : " raciones"),
+      true,
+    );
     r.rows.forEach((a, i) =>
       line(
         a.name +
           "   " +
-          (a.qty || "—") +
+          (a.estimate ? "aprox. " : "") +
+          (a.qty.replace(".", ",") || "—") +
           " " +
           a.unit +
           "   ·   " +
@@ -94,7 +101,7 @@ export async function output(r: Recipe, format: string) {
   const { Workbook } = await import("exceljs");
   const book = new Workbook(),
     s = book.addWorksheet("Ficha");
-  s.columns = [30, 18, 16, 22, 22, 18, 23, 16].map((width) => ({ width }));
+  s.columns = [30, 18, 16, 22, 22, 18, 23, 16, 26].map((width) => ({ width }));
   s.addRow([title]);
   s.mergeCells("A1:H1");
   keys.forEach((k, i) => {
@@ -121,6 +128,7 @@ export async function output(r: Recipe, format: string) {
       a.price ? +a.price : "",
       a.kind,
     ]);
+    if (a.estimate) row.getCell(9).value = "Aprox. " + a.qty + " " + a.unit;
     row.getCell(3).dataValidation = {
       type: "list",
       formulae: ['"' + units.join(",") + '"'],
@@ -240,7 +248,15 @@ export async function readRecipe(f: File) {
       /^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(j.image)
     )
       r.image = j.image;
-    for (const a of j.rows) rows.push([a.name, a.qty, a.unit, a.price, a.kind]);
+    for (const a of j.rows)
+      rows.push([
+        a.name,
+        a.qty,
+        a.unit,
+        a.price,
+        a.kind,
+        a.estimate ? "Aprox. " + a.qty + " " + a.unit : "",
+      ]);
   } else {
     let table: string[][] = [];
     if (/\.xlsx$/i.test(f.name)) {
@@ -309,6 +325,7 @@ export async function readRecipe(f: File) {
       /^unidad/i,
       /^(precio|coste unit)/i,
       /^representación/i,
+      /^cantidad aproximada$/i,
     ].map((re) => table[start].findIndex((x) => re.test(x.trim())));
     function useColumns(selected: number[]) {
       if (selected[0] < 0)
@@ -332,7 +349,10 @@ export async function readRecipe(f: File) {
 }
 function loadRows(r: Recipe, rows: unknown[][]) {
   if (rows.length > 200) throw Error("Máximo 200 ingredientes.");
-  r.rows = rows.map(([name, q, u, p, k]) => ({
+  r.rows = rows.map(([name, q, u, p, k, source]) => ({
+    ...(source === "Aprox. " + q + " " + u && +numeric(q) > 0 && +r.servings > 0
+      ? { estimate: +numeric(q) / +r.servings }
+      : {}),
     name: value(name),
     qty: numeric(q),
     unit: value(u).toLowerCase() || "g",

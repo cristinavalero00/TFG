@@ -2521,3 +2521,36 @@ textarea {
   left: calc(50% - 5px);
   top: 0;
 }
+.qty-review {
+  margin: 16px 0;
+  font-size: 12px;
+}
+.qty-review p {
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.qty-review > div {
+  display: grid;
+  grid-template-columns: 1fr 76px 83px;
+  gap: 6px;
+  align-items: center;
+  margin: 6px 0;
+}
+.qty-review small,
+.recipe td small {
+  color: var(--orange);
+}
+.qty-review input,
+.qty-review select {
+  border-radius: 6px;
+  padding: 7px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid var(--control);
+  background: white;
+  font: inherit;
+}
+.qty-review input:invalid {
+  border-color: #b8431f;
+}
