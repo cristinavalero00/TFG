@@ -195,7 +195,80 @@ export function createResizeOverlay({
     });
     return b;
   });
+  const turn = document.createElement("button");
+  turn.className = "turn-grip";
+  turn.type = "button";
+  turn.textContent = "↻";
+  turn.setAttribute("aria-label", "Girar ingrediente");
+  turn.title =
+    "Arrastra para girar. Mayús ajusta a 15°. Flechas para girar un grado.";
+  root.append(turn);
+  let spin: {
+    object: T.Object3D;
+    id: string;
+    start: number;
+    offset: number;
+    angle: number;
+  } | null = null;
+  const angleAt = (e: PointerEvent, o: T.Object3D) => {
+    const v = world(e);
+    return v ? Math.atan2(v.z - o.position.z, v.x - o.position.x) : 0;
+  };
+  const wrap = (v: number) => ((Math.round(v) % 360) + 360) % 360;
+  turn.onpointerdown = (e) => {
+    const o = getObject(),
+      i = getItem();
+    if (!o || !i || !isEnabled() || e.button !== 0 || gesture) return;
+    e.preventDefault();
+    e.stopPropagation();
+    turn.setPointerCapture(e.pointerId);
+    setOrbit(false);
+    spin = {
+      object: o,
+      id: i.id,
+      start: o.rotation.y,
+      offset: angleAt(e, o) + o.rotation.y,
+      angle: i.rotation,
+    };
+  };
+  turn.onpointermove = (e) => {
+    if (!spin) return;
+    const d = ((angleAt(e, spin.object) - spin.offset) * 180) / Math.PI;
+    spin.angle = wrap(e.shiftKey ? Math.round(d / 15) * 15 : d);
+    spin.object.rotation.y = (-spin.angle * Math.PI) / 180;
+    turn.textContent = spin.angle + "°";
+    render();
+  };
+  const finish = (save: boolean) => {
+    if (!spin) return;
+    const current = spin;
+    spin = null;
+    turn.textContent = "↻";
+    setOrbit(true);
+    if (save) onCommit(current.id, { rotation: current.angle });
+    else current.object.rotation.y = current.start;
+    render();
+  };
+  turn.onpointerup = () => finish(true);
+  turn.onpointercancel = () => finish(false);
+  turn.onlostpointercapture = () => finish(false);
+  turn.onkeydown = (e) => {
+    const i = getItem();
+    if (!i || !["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onCommit(i.id, {
+      rotation: wrap(
+        i.rotation + (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 15 : 1),
+      ),
+    });
+  };
   const key = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && spin) {
+      e.stopImmediatePropagation();
+      finish(false);
+      return;
+    }
     if (e.key === "Escape" && gesture) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -232,6 +305,28 @@ export function createResizeOverlay({
           y: ((1 - v.y) * rect.height) / 2,
         };
       };
+      const centerPoint = project(0, 0),
+        tip = project(0, -1);
+      const len = Math.max(
+        1,
+        Math.hypot(tip.x - centerPoint.x, tip.y - centerPoint.y),
+      );
+      turn.style.left =
+        Math.max(
+          16,
+          Math.min(
+            rect.width - 16,
+            tip.x + (34 * (tip.x - centerPoint.x)) / len,
+          ),
+        ) + "px";
+      turn.style.top =
+        Math.max(
+          16,
+          Math.min(
+            rect.height - 16,
+            tip.y + (34 * (tip.y - centerPoint.y)) / len,
+          ),
+        ) + "px";
       outline.setAttribute(
         "points",
         [

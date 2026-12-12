@@ -106,6 +106,21 @@ function food(i: Item, elevation = i.elevation) {
     dark = material(new T.Color(i.color).multiplyScalar(0.69).getStyle());
   const pale = material("#edf0c1");
   switch (i.kind) {
+    case "potato":
+    case "beet":
+    case "cucumber":
+      cylinder(g, dark, 20, 7);
+      cylinder(g, main, 18, 1, 0, 7, 0);
+      break;
+    case "pea":
+    case "blueberry":
+    case "olive":
+      mesh(new T.SphereGeometry(12, 24, 16), main, g);
+      break;
+    case "tofu":
+    case "cheese":
+      mesh(new RoundedBoxGeometry(30, 18, 22, 3, 2), main, g);
+      break;
     case "zucchini":
       cylinder(g, material(i.color), 20, 10);
       cylinder(g, material("#c9d991"), 18.1, 0.5, 0, 10.25);
@@ -317,7 +332,7 @@ function plate(p: Project) {
   const m = material(p.plateColor, 0.36);
   m.emissive = new T.Color(p.plateColor);
   m.emissiveIntensity = 0.16;
-  if (p.plate === "slate" || p.plate === "rectangle") {
+  if (p.plate === "slate" || p.plate === "rectangle" || p.plate === "square") {
     mesh(
       new RoundedBoxGeometry(300, 6, 220, 4, p.plate === "slate" ? 3 : 13),
       m,
@@ -379,6 +394,8 @@ function plate(p: Project) {
     );
     rim.rotation.x = Math.PI / 2;
   }
+  if (p.plate === "oval") g.scale.z = 0.75;
+  if (p.plate === "square") g.scale.x = 220 / 300;
   return g;
 }
 function dispose(obj: T.Object3D) {
@@ -584,7 +601,6 @@ export const Scene = forwardRef<SceneAPI, Props>(function Scene(props, ref) {
       if (selection)
         selection.visible =
           latest.current.view !== "top" ||
-          latest.current.tool === "rotate" ||
           !!latest.current.project.items.find(
             (i) => i.id === latest.current.selected,
           )?.locked;
@@ -655,7 +671,14 @@ export const Scene = forwardRef<SceneAPI, Props>(function Scene(props, ref) {
       return null;
     };
     const down = (e: PointerEvent) => {
-      if (e.button !== 0 || latest.current.tool !== "move") return;
+      if (e.button !== 0) return;
+      if (latest.current.tool !== "move") {
+        if (latest.current.view === "top") {
+          const picked = hit(e);
+          if (picked) latest.current.onSelect(picked.userData.itemId);
+        }
+        return;
+      }
       const o = hit(e);
       startX = e.clientX;
       startY = e.clientY;
@@ -781,7 +804,6 @@ export const Scene = forwardRef<SceneAPI, Props>(function Scene(props, ref) {
         ),
       isEnabled: () =>
         latest.current.view === "top" &&
-        latest.current.tool !== "rotate" &&
         !!latest.current.selected &&
         !latest.current.project.items.find(
           (i) => i.id === latest.current.selected,
@@ -827,11 +849,11 @@ export const Scene = forwardRef<SceneAPI, Props>(function Scene(props, ref) {
       const data = p.project.items.find((i) => i.id === p.selected);
       if (selected && data && !data.hidden) {
         selection = new T.BoxHelper(selected, "#b8431f");
-        selection.visible = p.view !== "top" || p.tool === "rotate";
+        selection.visible = p.view !== "top";
         selection.material.depthTest = false;
         selection.renderOrder = 20;
         scene.add(selection);
-        if (p.tool === "rotate" && !data.locked) {
+        if (p.tool === "rotate" && p.view !== "top" && !data.locked) {
           transform.setMode("rotate");
           transform.showX = false;
           transform.showY = p.tool === "rotate";

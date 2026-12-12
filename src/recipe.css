@@ -1,0 +1,200 @@
+.recipe {
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  width: min(1080px, 96vw);
+  padding: 0;
+  max-height: 92vh;
+  font-size: 14px;
+  box-shadow: 0 20px 70px #312c2233;
+}
+.recipe::backdrop {
+  background: #24251866;
+  backdrop-filter: blur(3px);
+}
+.recipe header,
+.recipe nav,
+.recipe footer,
+.rbar,
+.rsummary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.recipe header {
+  padding: 18px 26px;
+  background: var(--cream);
+}
+.recipe h2,
+.recipe h3 {
+  font:
+    normal 28px "DM Serif Display",
+    serif;
+  margin: 0 auto 0 0;
+  overflow-wrap: anywhere;
+}
+.recipe h3 {
+  font-size: 23px;
+  margin: 12px 0;
+}
+.recipe fieldset {
+  margin: 0;
+  padding: 0 26px 18px;
+  border: 0;
+  min-width: 0;
+}
+.recipe section {
+  max-height: 54vh;
+  min-height: 300px;
+  overflow: auto;
+  padding: 16px 4px;
+}
+.recipe nav {
+  border-bottom: 1px solid var(--line);
+}
+.recipe nav button {
+  border-bottom: 3px solid transparent;
+  padding: 15px 4px;
+  font-weight: 600;
+}
+.recipe nav button[aria-pressed="true"] {
+  color: var(--orange);
+  border-color: currentColor;
+}
+.recipe footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.recipe footer .primary {
+  margin-right: auto;
+}
+.recipe label {
+  font-size: 12px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-weight: 600;
+}
+.recipe input:not([hidden]),
+.recipe select,
+.recipe textarea {
+  width: 100%;
+  min-width: 0;
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  padding: 10px;
+  font:
+    400 14px "Public Sans",
+    sans-serif;
+}
+.recipe .rbar {
+  margin-top: 20px;
+}
+.recipe .rbar input:not([hidden]),
+.recipe .rbar select {
+  width: auto;
+}
+.rgrid,
+.rcards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+.rsummary img,
+.rcards img {
+  width: 138px;
+  height: 138px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.recipe article {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--cream);
+}
+.recipe article button {
+  color: var(--orange);
+  font-weight: 600;
+  font-size: 13px;
+  margin: 6px 6px 0 0;
+}
+.recipe p {
+  color: var(--muted);
+  line-height: 1.55;
+  font-size: 13px;
+}
+.recipe table {
+  width: 100%;
+  min-width: 870px;
+  text-align: left;
+  font-size: 12px;
+  margin: 16px 0;
+}
+.recipe td,
+.recipe th {
+  padding: 6px 4px;
+}
+.recipe td {
+  vertical-align: top;
+  max-width: 100px;
+}
+.recipe td:first-child,
+.recipe td:nth-child(8) {
+  width: 18%;
+}
+.recipe td:nth-child(3) {
+  width: 13%;
+}
+.recipe td input:not([hidden]),
+.recipe td select {
+  font-size: 12px;
+  padding: 8px 4px;
+}
+.recipe [role="status"] {
+  background: var(--lavender);
+  padding: 12px 26px;
+}
+.turn-grip {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+  border-radius: 20px;
+  padding: 2px 6px;
+  min-width: 26px;
+  height: 26px;
+  color: white;
+  background: var(--orange);
+  cursor: grab;
+  font-size: 16px;
+  box-shadow: 0 0 0 2px white;
+}
+.turn-grip:active {
+  cursor: grabbing;
+}
+.tour-body {
+  padding: 8px 26px 26px;
+  line-height: 1.6;
+}
+.tour-body h3 {
+  font:
+    26px "DM Serif Display",
+    serif;
+}
+.tour-body button {
+  margin-right: 12px;
+}
+@media (max-width: 1250px) {
+  .editor-header .header-link span {
+    display: none;
+  }
+  .editor-header .header-link {
+    padding: 8px 3px;
+  }
+}

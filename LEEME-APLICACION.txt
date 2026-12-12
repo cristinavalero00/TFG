@@ -19,3 +19,5 @@ Para modificar el código, consulta README.md. Se incluyen el código fuente y e
 Los proyectos se guardan manualmente en el mismo navegador y dirección. Descarga copias editables para conservarlos o trasladarlos. Borrar datos del navegador puede eliminar los proyectos. Los PDF y PNG no sustituyen al proyecto editable.
 
 La aplicación requiere un navegador con WebGL. Está orientada a ordenador. No es un instalador nativo.
+
+En Mis fichas técnicas puedes crear o importar recetas. Para recoger los ingredientes de un emplatado abre Ficha técnica en el editor. Guarda la ficha y el proyecto por separado. Para trasladarlos, descarga la copia editable del proyecto y la ficha JSON, e impórtalas en sus secciones correspondientes. Vincula de nuevo la ficha al emplatado en Información.

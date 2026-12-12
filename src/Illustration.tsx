@@ -10,6 +10,44 @@ export function Food({
   size?: number;
 }) {
   const id = useId().replace(/:/g, "");
+  if (
+    [
+      "potato",
+      "beet",
+      "cucumber",
+      "pea",
+      "olive",
+      "blueberry",
+      "tofu",
+      "cheese",
+    ].includes(kind)
+  )
+    return (
+      <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+        <g fill={color} stroke="#44341544" strokeWidth="2">
+          {["tofu", "cheese"].includes(kind) ? (
+            <rect
+              x="10"
+              y="15"
+              width="44"
+              height="34"
+              rx="5"
+              transform="rotate(-16 32 32)"
+            />
+          ) : (
+            <ellipse cx="32" cy="32" rx="21" ry={kind === "olive" ? 15 : 21} />
+          )}
+          <ellipse
+            cx="25"
+            cy="24"
+            rx="9"
+            ry="5"
+            fill="#ffffff40"
+            stroke="none"
+          />
+        </g>
+      </svg>
+    );
   const paintedKinds = [
     "zucchini",
     "carrot",
@@ -335,7 +373,26 @@ export function PlateArt({
   return (
     <svg viewBox="0 0 260 210" aria-hidden="true" className="plate-art">
       <ellipse cx="133" cy="113" rx="89" ry="84" fill="#30321d" opacity=".06" />
-      {shape === "rectangle" || shape === "slate" ? (
+      {shape === "oval" ? (
+        <ellipse
+          cx="130"
+          cy="104"
+          rx="100"
+          ry="75"
+          fill="#fffcf6"
+          stroke="#d8d0c0"
+        />
+      ) : shape === "square" ? (
+        <rect
+          x="55"
+          y="29"
+          width="150"
+          height="150"
+          rx="14"
+          fill="#fffcf6"
+          stroke="#d8d0c0"
+        />
+      ) : shape === "rectangle" || shape === "slate" ? (
         <>
           <rect
             x="28"

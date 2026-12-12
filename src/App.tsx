@@ -1,3 +1,5 @@
+import "./recipe.css";
+import { linkedRecipe, fromPlate } from "./recipes";
 import { itemDepth, reorderLayer } from "./composition";
 import { ColorAnalysis } from "./ColorAnalysis";
 import {
@@ -39,6 +41,7 @@ import {
   ChevronRight,
   CircleHelp,
   BookOpen,
+  ClipboardList,
   MousePointer2,
   SlidersHorizontal,
   Save,
@@ -54,6 +57,7 @@ import {
   Flower2,
 } from "lucide-react";
 import type { SceneAPI } from "./Scene";
+const RecipeBook = lazy(() => import("./RecipeBook"));
 const Scene = lazy(() => import("./Scene").then((m) => ({ default: m.Scene })));
 import { Food, PlateArt } from "./Illustration";
 import {
@@ -277,6 +281,31 @@ export default function App() {
     [preview, setPreview] = useState(""),
     [exporting, setExporting] = useState(false),
     [exportError, setExportError] = useState("");
+  const [book, setBook] = useState<"library" | "plate" | null>(null);
+  const clip = useRef<Item | null>(null);
+  const [tour, step] = useState(-1);
+  const lessons = [
+    [
+      "Empieza por la vajilla",
+      "Elige la forma del plato en la biblioteca de la izquierda. En Ingredientes, pulsa o arrastra un alimento sobre el plato.",
+    ],
+    [
+      "Ajusta cada pieza",
+      "En vista cenital arrastra el ingrediente para moverlo. Usa las esquinas para escalar y el tirador circular para girar. Con Ctrl o ⌘ y C, V o Z puedes copiar, pegar o deshacer.",
+    ],
+    [
+      "Coloca la salsa debajo",
+      "Selecciona la salsa y pulsa Bajar. En Capas puedes arrastrar una fila hacia arriba para colocarla sobre otra. El orden afecta a las piezas que se solapan.",
+    ],
+    [
+      "Prueba otra composición",
+      "En Guía encontrarás retículas y la paleta del plato. Selecciona de nuevo un ingrediente para editarlo sin perder la retícula.",
+    ],
+    [
+      "Conserva tu receta",
+      "Guarda el proyecto y abre Ficha técnica para añadir cantidades y costes. Guarda la ficha por separado. Exporta copias para llevarlas a otro navegador.",
+    ],
+  ];
   const scene = useRef<SceneAPI>(null);
   const [paintReady, setPaintReady] = useState(true);
   const latest = useRef({ project, dirty, selected, dialog, drawer, page });
@@ -383,6 +412,7 @@ export default function App() {
         z ?? (((project?.items.length || 0) % 4) - 1) * 10,
       );
       commit((p) => ({ ...p, items: [...p.items, o] }));
+      setDrawer(null);
       setSelected(o.id);
       setTool("move");
     },
@@ -426,6 +456,7 @@ export default function App() {
       setProjects(list);
       setSaved(fingerprint(p));
       setSaveState("saved");
+      notify("Emplatado guardado en este navegador");
       return true;
     } catch (e) {
       const message =
@@ -490,8 +521,35 @@ export default function App() {
       const editing = t.matches(
         'input,textarea,select,[contenteditable="true"]',
       );
-      if (editing || latest.current.dialog) return;
+      if (book || tour >= 0 || editing || latest.current.dialog) return;
       if (latest.current.page !== "editor") return;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        const key = e.key.toLowerCase();
+        if (key === "c" && item && !window.getSelection()?.toString()) {
+          e.preventDefault();
+          clip.current = clone(item);
+          notify("Ingrediente copiado");
+          return;
+        }
+        if (key === "v" && clip.current) {
+          e.preventDefault();
+          const a = clip.current;
+          const pasted = {
+            ...a,
+            id: uid(),
+            x: Math.min(190, a.x + 12),
+            z: Math.min(190, a.z + 12),
+            locked: false,
+            hidden: false,
+          };
+          clip.current = pasted;
+          commit((p) => ({ ...p, items: [...p.items, pasted] }));
+          setDrawer(null);
+          setSelected(pasted.id);
+          setTool("move");
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         void store();
@@ -618,12 +676,18 @@ export default function App() {
         pdf.setFontSize(12);
         pdf.setFont("PublicSans", "bold");
         ensure(15);
-        pdf.text("Elementos del emplatado", 18, y);
+        pdf.text(
+          printRecipe
+            ? "Ingredientes · " + printRecipe.servings + " raciones"
+            : "Elementos del emplatado",
+          18,
+          y,
+        );
         y += 8;
         pdf.setFontSize(10);
         pdf.setFont("PublicSans", "normal");
-        for (const i of project.items.filter((i) => !i.hidden)) {
-          const text = `${i.name} · ${Math.round(i.width)} mm · grosor ${Math.round(i.thickness)} mm`;
+        const ingredients = printItems;
+        for (const text of ingredients) {
           const lines = pdf.splitTextToSize(text, 174);
           ensure(lines.length * 5 + 3);
           pdf.text(lines, 18, y);
@@ -693,6 +757,19 @@ export default function App() {
       );
     }
   };
+  const printRecipe =
+    dialog === "export" && project ? linkedRecipe(project.id) : undefined;
+  const printItems =
+    dialog !== "export" || !project
+      ? []
+      : printRecipe
+        ? fromPlate(project, printRecipe).rows.map(
+            (a) =>
+              a.name +
+              " · " +
+              (a.qty ? a.qty + " " + a.unit : "Cantidad pendiente"),
+          )
+        : project.items.filter((i) => !i.hidden).map((i) => i.name);
   const globalHeader = (
     <header className="global-header">
       <button className="wordmark" onClick={() => navigate("home")}>
@@ -709,6 +786,11 @@ export default function App() {
             {["Mis emplatados", "Guía de emplatado", "Ayuda"][i]}
           </button>
         ))}
+        {page === "home" && (
+          <button onClick={() => setBook("library")}>
+            Mis fichas técnicas
+          </button>
+        )}
       </nav>
       {project && page !== "editor" && (
         <button
@@ -778,9 +860,9 @@ export default function App() {
           <h2>Ajusta cada elemento</h2>
           <p>
             Selecciona en el plato o en Capas. Arrastra para mover; usa los
-            campos para ajustar ancho, fondo, rotación, grosor, elevación y opacidad.
-            El color modifica el material principal, conservando detalles del
-            alimento.
+            campos para ajustar ancho, fondo, rotación, grosor, elevación y
+            opacidad. El color modifica el material principal, conservando
+            detalles del alimento.
           </p>
           <p>
             Los modos Girar y Escalar muestran un control sobre la selección en
@@ -840,6 +922,7 @@ export default function App() {
                 ["Ctrl / ⌘ + Mayús + Z", "Rehacer"],
                 ["Ctrl + Y", "Rehacer en Windows / Linux"],
                 ["Ctrl / ⌘ + D", "Duplicar selección"],
+                ["Ctrl/⌘ + C / V", "Copiar y pegar ingrediente"],
                 ["Suprimir / Retroceso", "Eliminar selección en el lienzo"],
                 ["Flechas / Mayús + flechas", "Mover 1 mm / 10 mm"],
                 ["Escape", "Cancelar un arrastre o cerrar la consulta"],
@@ -871,6 +954,54 @@ export default function App() {
   return (
     <>
       {page !== "editor" && globalHeader}
+      {book && (
+        <Suspense fallback={<div className="toast">Abriendo fichas…</div>}>
+          <RecipeBook
+            projects={projects}
+            project={book === "plate" ? project : undefined}
+            guide={guide}
+            capture={() => scene.current?.capture("top", false) || ""}
+            close={() => setBook(null)}
+            protect={async () =>
+              !dirty ||
+              (confirm(
+                "Guarda el emplatado actual antes de abrir una propuesta. ¿Guardar y continuar?",
+              ) &&
+                (await store()))
+            }
+            create={(p, mode) => {
+              setBook(null);
+              open(p);
+              setGuide(mode);
+            }}
+          />
+        </Suspense>
+      )}
+      {tour >= 0 && (
+        <Modal
+          title={"Primeros pasos · " + (tour + 1) + " / " + lessons.length}
+          onClose={() => step(-1)}
+        >
+          <div className="tour-body">
+            <h3>{lessons[tour][0]}</h3>
+            <p>{lessons[tour][1]}</p>
+            {tour > 0 && (
+              <button
+                className="button secondary"
+                onClick={() => step(tour - 1)}
+              >
+                Anterior
+              </button>
+            )}
+            <button
+              className="button primary"
+              onClick={() => step(tour === lessons.length - 1 ? -1 : tour + 1)}
+            >
+              {tour === lessons.length - 1 ? "Terminar" : "Siguiente"}
+            </button>
+          </div>
+        </Modal>
+      )}
       {page === "home" && (
         <main className="home page-shell">
           <div className="home-heading">
@@ -880,6 +1011,9 @@ export default function App() {
                 Mis emplatados<span className="title-dot">.</span>
               </h1>
               <p>Una idea, un plato y todo el espacio para probar.</p>
+              <button className="text-button" onClick={() => step(0)}>
+                Primeros pasos · Recorrido rápido
+              </button>
             </div>
             <div className="home-actions">
               <button
@@ -1090,13 +1224,27 @@ export default function App() {
             </div>
             <div className="editor-header-actions">
               <button
+                className="header-link"
+                title="Ficha técnica"
+                aria-label="Ficha técnica"
+                onClick={() => setBook("plate")}
+              >
+                <ClipboardList size={16} />
+                <span>Ficha técnica</span>
+              </button>
+              <button
+                aria-label="Guía"
                 className={`header-link ${drawer ? "current" : ""}`}
                 onClick={() => setDrawer(drawer ? null : "composition")}
               >
                 <BookOpen size={16} />
                 <span>Guía</span>
               </button>
-              <button className="header-link" onClick={() => setPage("help")}>
+              <button
+                aria-label="Ayuda"
+                className="header-link"
+                onClick={() => setPage("help")}
+              >
                 <CircleHelp size={16} />
                 <span>Ayuda</span>
               </button>
@@ -1334,7 +1482,10 @@ export default function App() {
                   view={view}
                   guide={guide}
                   tool={tool}
-                  onSelect={setSelected}
+                  onSelect={(id) => {
+                    setSelected(id);
+                    if (id) setDrawer(null);
+                  }}
                   onChange={patchItem}
                   onAdd={add}
                   onMaterialsReady={setPaintReady}
@@ -1729,6 +1880,10 @@ export default function App() {
                     </p>
                   ) : (
                     <>
+                      <p className="panel-caption">
+                        Arrastra las filas para ordenar. Las superiores quedan
+                        delante al superponerse.
+                      </p>
                       {[...project.items].reverse().map((i) => (
                         <div
                           className={`layer ${selected === i.id ? "selected" : ""} ${i.hidden ? "hidden-layer" : ""}`}
@@ -1758,7 +1913,11 @@ export default function App() {
                         >
                           <button
                             className="layer-select"
-                            onClick={() => setSelected(i.id)}
+                            onClick={() => {
+                              setSelected(i.id);
+                              setDrawer(null);
+                              setTool("move");
+                            }}
                             aria-label={`Seleccionar ${i.name}`}
                           >
                             <GripVertical size={12} />
@@ -1830,7 +1989,21 @@ export default function App() {
                 </div>
                 <div className="drawer-scroll">
                   {drawer === "color" ? (
-                    colorContent
+                    <>
+                      {item && !item.locked && (
+                        <label className="plate-color">
+                          Editar color de {item.name}
+                          <input
+                            type="color"
+                            value={item.color}
+                            onChange={(e) =>
+                              patchItem(item.id, { color: e.target.value })
+                            }
+                          />
+                        </label>
+                      )}
+                      {colorContent}
+                    </>
                   ) : (
                     <>
                       <h3>
@@ -2150,10 +2323,7 @@ export default function App() {
                 <>
                   <p className="export-elements">
                     <strong>Elementos</strong>
-                    {project.items
-                      .filter((i) => !i.hidden)
-                      .map((i) => i.name)
-                      .join(" · ") || "Sin ingredientes"}
+                    {printItems.join(" · ") || "Sin ingredientes"}
                   </p>
                   <label className="form-field">
                     Notas de montaje (opcional)
@@ -2196,12 +2366,7 @@ export default function App() {
                 {format === "pdf" && (
                   <>
                     <strong>Elementos</strong>
-                    <p>
-                      {project.items
-                        .filter((i) => !i.hidden)
-                        .map((i) => i.name)
-                        .join(" · ") || "Sin ingredientes"}
-                    </p>
+                    <p>{printItems.join(" · ") || "Sin ingredientes"}</p>
                     {exportNotes && (
                       <p className="preview-notes">{exportNotes}</p>
                     )}
