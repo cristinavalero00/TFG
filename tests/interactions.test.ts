@@ -76,3 +76,26 @@ test("el formato antiguo sigue admitido y los nuevos fondos inválidos se rechaz
   delete legacy.depth;
   assert.equal(isProject({ ...p, items: [legacy] }), true);
 });
+
+import { settle } from "../src/gravity.ts";
+import { BoxGeometry, Mesh, SphereGeometry } from "three";
+test("La gravedad usa la altura de contacto y retira el apoyo oculto o desplazado", () => {
+  const dish = new Mesh(new BoxGeometry(200, 8, 200));
+  const ball = new Mesh(new SphereGeometry(10, 48, 32));
+  ball.geometry.translate(0, 10, 0);
+  const cube = new Mesh(new BoxGeometry(4, 4, 4));
+  cube.geometry.translate(0, 2, 0);
+  settle(dish, [ball, cube]);
+  assert.ok(Math.abs(ball.position.y - 4) < 0.1);
+  assert.ok(Math.abs(cube.position.y - 24) < 0.1);
+  cube.position.x = 10;
+  settle(dish, [ball, cube]);
+  assert.ok(cube.position.y < 21 && cube.position.y > 19);
+  ball.visible = false;
+  settle(dish, [ball, cube]);
+  assert.ok(Math.abs(cube.position.y - 4) < 0.1);
+  ball.visible = true;
+  ball.position.x = -20;
+  settle(dish, [ball, cube]);
+  assert.ok(Math.abs(cube.position.y - 4) < 0.1);
+});

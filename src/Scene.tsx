@@ -10,6 +10,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { Item, Project } from "./model";
+import { settle } from "./gravity";
 import { layerElevations } from "./composition";
 import { createResizeOverlay } from "./resize";
 import { materialsReady, onPaintReady, paintedMaterial } from "./painted";
@@ -834,15 +835,16 @@ export const Scene = forwardRef<SceneAPI, Props>(function Scene(props, ref) {
       dish = plate(p.project);
       guides = guideObject(p.guide);
       scene.add(dish, guides);
-      const elevations = layerElevations(
-        p.project.items,
-        !!p.project.layerStacking,
-      );
+      const elevations =
+        p.project.gravity !== false
+          ? new Map<string, number>()
+          : layerElevations(p.project.items, !!p.project.layerStacking);
       for (const i of p.project.items) {
         const obj = food(i, elevations.get(i.id));
         obj.userData.initialScaleX = obj.scale.x;
         items.add(obj);
       }
+      if (p.project.gravity !== false) settle(dish, items.children);
       const selected = items.children.find(
         (o) => o.userData.itemId === p.selected,
       );

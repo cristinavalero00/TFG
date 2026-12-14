@@ -7,6 +7,7 @@ import {
   costs,
   fromPlate,
   editRow,
+  estimated,
   scaleEstimates,
   layouts,
   suggest,
@@ -115,4 +116,23 @@ test("Suma piezas visibles y adapta las estimaciones sin modificar la cantidad c
     fromPlate(p, r).rows.map((x) => x.qty),
     ["123", "9"],
   );
+});
+test("Las estimaciones de compra y venta respetan el precio y el IVA corregidos", () => {
+  const p = newProject();
+  p.items = [newItem("salmon"), newItem("dot")];
+  const r = fromPlate(p);
+  assert.equal(r.rows[0].price, "19");
+  assert.equal(r.rows[1].price, "8");
+  assert.equal(r.tax, "10");
+  assert.equal(r.pvp, "10.48");
+  const edited = estimated(r, {
+    tax: "4",
+    pvp: "15",
+    rows: [editRow(r.rows[0], { price: "17" })],
+  });
+  const refreshed = fromPlate(p, edited);
+  assert.equal(refreshed.pvp, "15");
+  assert.equal(refreshed.tax, "4");
+  assert.equal(refreshed.rows[0].price, "17");
+  assert.equal(refreshed.rows[0].priceEstimate, false);
 });

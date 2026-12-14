@@ -3,7 +3,7 @@ import { X, BookOpen, Plus, Upload } from "lucide-react";
 import {
   blank,
   editRow,
-  scaleEstimates,
+  estimated,
   check,
   costs,
   fields,
@@ -71,9 +71,11 @@ export default function RecipeBook({
     };
     img.src = url;
   }
+  const [economic, choose] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   function edit(a: Recipe | null, changed = false) {
-    set(a);
+    set(a ? estimated(a) : null);
+    choose(false);
     mark(changed);
     show(0);
     say("");
@@ -148,11 +150,7 @@ export default function RecipeBook({
   }
   function update(p: Partial<Recipe>) {
     if (r) {
-      set({
-        ...r,
-        ...p,
-        ...(p.servings ? { rows: scaleEstimates(r.rows, p.servings) } : {}),
-      });
+      set(estimated(r, p));
       mark(true);
       say("");
     }
@@ -317,7 +315,7 @@ export default function RecipeBook({
               />
               <button
                 className="text-button"
-                onClick={() => run(() => output(blank(), "Excel"))}
+                onClick={() => run(() => output(blank(), "Excel", true))}
               >
                 Descargar plantilla Excel
               </button>
@@ -409,7 +407,11 @@ export default function RecipeBook({
                 <button
                   key={t}
                   aria-pressed={tab === i}
-                  onClick={() => show(i)}
+                  onClick={() => {
+                    show(i);
+                    if (i === 2) choose(true);
+                    if (i === 3) choose(false);
+                  }}
                 >
                   {t}
                 </button>
@@ -485,6 +487,7 @@ export default function RecipeBook({
                     .map((k) => (
                       <label key={k}>
                         {fields[k]}
+                        {r.auto?.[k] && " · aprox."}
                         {tab === 3 ? (
                           <textarea
                             rows={5}
@@ -503,6 +506,7 @@ export default function RecipeBook({
                           </select>
                         ) : (
                           <input
+                            aria-label={fields[k]}
                             type={
                               numbers.includes(k)
                                 ? "number"
@@ -525,7 +529,8 @@ export default function RecipeBook({
                     Las cantidades totales marcadas como aproximadas se calculan
                     según el tipo, tamaño y número de piezas visibles y las
                     raciones. Revísalas antes de cocinar. Al editarlas quedan
-                    fijadas.
+                    fijadas. Los precios sugeridos son ejemplos en euros, sin
+                    consulta a proveedores.
                   </p>
                   <table>
                     <thead>
@@ -596,7 +601,7 @@ export default function RecipeBook({
                               }
                             />
                             <small>
-                              por{" "}
+                              {a.priceEstimate ? "aprox. " : ""}por{" "}
                               {["g", "kg"].includes(a.unit)
                                 ? "kg"
                                 : ["ml", "l"].includes(a.unit)
@@ -663,6 +668,12 @@ export default function RecipeBook({
               {tab === 2 && (
                 <>
                   <h3>Escandallo</h3>
+                  <p>
+                    Precios orientativos por kg, litro o unidad. Revisa los
+                    precios en Ingredientes. El PVP sugerido supone un coste de
+                    ingredientes del 30 % de la venta neta y un IVA inicial del
+                    10 %. Ajusta ambos a tu negocio.
+                  </p>
                   <div className="rgrid">
                     {Object.entries({
                       "Total ingredientes": money(c.total),
@@ -759,6 +770,15 @@ export default function RecipeBook({
                 Guardar ficha
               </button>
               {dirty && <small>Sin guardar</small>}
+              <select
+                aria-label="Documento para exportar"
+                style={{ width: "auto" }}
+                value={economic ? "cost" : "recipe"}
+                onChange={(e) => choose(e.target.value === "cost")}
+              >
+                <option value="recipe">Ficha técnica</option>
+                <option value="cost">Escandallo</option>
+              </select>
               {["Excel", "PDF", "JSON"].map((fmt) => (
                 <button
                   className="button secondary"
@@ -766,7 +786,7 @@ export default function RecipeBook({
                   onClick={() =>
                     run(() => {
                       check(r);
-                      return output(r, fmt);
+                      return output(r, fmt, economic);
                     })
                   }
                 >

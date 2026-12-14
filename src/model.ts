@@ -25,6 +25,7 @@ export type Project = {
   notes: string;
   updated: string;
   thumbnail?: string;
+  gravity?: boolean;
   layerStacking?: boolean;
 };
 export type Resource = {
@@ -356,6 +357,7 @@ export const fingerprint = (p: Project) =>
     plateColor: p.plateColor,
     items: p.items,
     notes: p.notes,
+    gravity: p.gravity,
     layerStacking: p.layerStacking,
   });
 export const STORAGE = "mise-en-place.projects.v1";
@@ -371,6 +373,7 @@ export function isProject(x: unknown): x is Project {
     typeof p.updated === "string" &&
     plates.some((t) => t.id === p.plate) &&
     /^#[0-9a-f]{6}$/i.test(p.plateColor) &&
+    (p.gravity === undefined || typeof p.gravity === "boolean") &&
     (p.layerStacking === undefined || typeof p.layerStacking === "boolean") &&
     Array.isArray(p.items) &&
     p.items.every(

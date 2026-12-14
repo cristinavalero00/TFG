@@ -1,3 +1,4 @@
+import { brand, recipePDF, docName } from "./documents";
 import {
   blank,
   check,
@@ -23,6 +24,7 @@ const header = [
   "Cantidad / ración",
   "% coste",
   "Cantidad aproximada",
+  "Precio orientativo",
 ];
 function download(r: Recipe, b: Blob, ext: string) {
   const a = document.createElement("a");
@@ -31,92 +33,116 @@ function download(r: Recipe, b: Blob, ext: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-export async function output(r: Recipe, format: string) {
+export async function output(r: Recipe, format: string, economic = false) {
   if (format === "JSON")
     return download(r, new Blob([JSON.stringify(r)]), "json");
-  if (format === "PDF") {
-    const { jsPDF } = await import("jspdf");
-    const doc = new jsPDF();
-    let y = 20;
-    function line(s: string, bold = false) {
-      doc
-        .setFont("helvetica", bold ? "bold" : "normal")
-        .setFontSize(bold ? 14 : 10)
-        .setTextColor(48, 50, 29);
-      for (const t of doc.splitTextToSize(s, 172)) {
-        if (y > 278) {
-          doc.addPage();
-          y = 20;
-        }
-        doc.text(t, 18, y);
-        y += bold ? 9 : 6;
-      }
-    }
-    line(title, true);
-    line(r.name, true);
-    if (r.image) {
-      doc.addImage(r.image, "JPEG", 18, y, 56, 56);
-      y += 61;
-    }
-    for (const k of keys)
-      if (k !== "name" && r[k]) line(fields[k] + " · " + r[k]);
-    const c = costs(r);
-    line(
-      "Ingredientes para " +
-        r.servings +
-        (r.servings === "1" ? " ración" : " raciones"),
-      true,
+  if (format === "PDF") return recipePDF(r, economic);
+  const { Workbook } = await import("exceljs");
+  const book = new Workbook();
+  const s = book.addWorksheet(docName(economic), {
+    pageSetup: {
+      paperSize: 9,
+      orientation: economic ? "landscape" : "portrait",
+      fitToPage: true,
+      fitToWidth: 1,
+      fitToHeight: 0,
+      printTitlesRow: "1:1",
+    },
+    views: [{ showGridLines: false }],
+  });
+  s.columns = (
+    economic
+      ? [30, 18, 14, 22, 18, 16, 20, 14, 22, 22]
+      : [34, 18, 14, 22, 22, 23]
+  ).map((width) => ({ width }));
+  const last = economic ? "J" : "F";
+  s.addRow(["Mise en Place · " + docName(economic)]);
+  s.mergeCells("A1:" + last + "1");
+  s.getRow(1).height = 44;
+  s.addImage(book.addImage({ base64: await brand(), extension: "png" }), {
+    // Equal EMU offsets preserve the square logo independently of column widths.
+    tl: {
+      nativeCol: 0,
+      nativeRow: 0,
+      nativeColOff: 110000,
+      nativeRowOff: 110000,
+    },
+    br: {
+      nativeCol: 0,
+      nativeRow: 0,
+      nativeColOff: 450000,
+      nativeRowOff: 450000,
+    },
+  } as import("exceljs").ImageRange);
+  keys.forEach((k, i) => {
+    const skip = economic
+      ? [
+          "steps",
+          "instructions",
+          "allergens",
+          "guide",
+          "dish",
+          "prep",
+          "cook",
+          "temp",
+          "weight",
+        ].includes(k)
+      : ["pvp", "tax"].includes(k);
+    const row = s.addRow(
+      skip
+        ? [null]
+        : [
+            fields[k] + (r.auto?.[k] ? " ~" : ""),
+            numbers.includes(k) && r[k] ? +r[k] : r[k],
+          ],
     );
-    r.rows.forEach((a, i) =>
-      line(
-        a.name +
-          "   " +
-          (a.estimate ? "aprox. " : "") +
-          (a.qty.replace(".", ",") || "—") +
-          " " +
-          a.unit +
-          "   ·   " +
-          money(c.parts[i]),
+    if (skip) {
+      row.hidden = true;
+      return;
+    }
+    s.mergeCells(
+      "B" + (i + 2) + ":" + (economic ? "F" : i < 10 ? "D" : "F") + (i + 2),
+    );
+    row.getCell(2).alignment = { wrapText: true, vertical: "middle" };
+    row.height = Math.min(
+      395,
+      Math.max(
+        22,
+        r[k]
+          .split("\n")
+          .reduce(
+            (n, line) => n + Math.max(1, Math.ceil(line.length / 50)),
+            0,
+          ) * 17,
       ),
     );
-    line("Escandallo", true);
-    line(
-      "Ingredientes " +
-        money(c.total) +
-        "   /   Por ración " +
-        money(c.portion),
-    );
-    line(
-      "Venta neta " +
-        money(c.net) +
-        "   /   Margen por ración " +
-        money(c.margin),
-    );
-    line(
-      "El margen solo descuenta ingredientes. Los importes sin datos quedan pendientes.",
-    );
-    doc.save(fileName(r.name) + ".pdf");
-    return;
-  }
-  const { Workbook } = await import("exceljs");
-  const book = new Workbook(),
-    s = book.addWorksheet("Ficha");
-  s.columns = [30, 18, 16, 22, 22, 18, 23, 16, 26].map((width) => ({ width }));
-  s.addRow([title]);
-  s.mergeCells("A1:H1");
-  keys.forEach((k, i) => {
-    s.addRow([fields[k], numbers.includes(k) && r[k] ? +r[k] : r[k]]);
-    s.mergeCells("B" + (i + 2) + ":D" + (i + 2));
-    s.getCell("B" + (i + 2)).alignment = { wrapText: true };
-    if (r[k].length > 40) s.getRow(i + 2).height = 75;
   });
-  if (r.image)
-    s.addImage(book.addImage({ base64: r.image, extension: "jpeg" }), "E2:G10");
+  if (!economic && r.image)
+    s.addImage(
+      book.addImage({
+        base64: r.image,
+        extension: r.image.startsWith("data:image/png") ? "png" : "jpeg",
+      }),
+      "E2:F10",
+    );
   s.addRow([
-    "Precio por kg para g/kg, por litro para ml/l y por unidad indicada en los demás casos.",
+    economic
+      ? "~ Valores orientativos. Precio por kg, litro o unidad. El margen solo descuenta ingredientes."
+      : "~ Estimaciones orientativas. Comprueba los pesos y rendimientos antes del servicio.",
   ]);
-  s.mergeCells("A19:H19");
-  s.addRow(header);
+  s.mergeCells("A19:" + last + "19");
+  s.addRow(
+    economic
+      ? header
+      : [
+          "Ingrediente",
+          "Cantidad",
+          "Unidad",
+          "Cantidad / ración",
+          "Representación",
+          "Cantidad aproximada",
+        ],
+  );
   const end = 20 + Math.max(20, r.rows.length),
     c = costs(r);
   for (let i = 21; i <= end; i++) {
@@ -125,37 +151,41 @@ export async function output(r: Recipe, format: string) {
       a.name || null,
       a.qty ? +a.qty : "",
       a.unit,
-      a.price ? +a.price : "",
-      a.kind,
+      ...(economic ? [a.price ? +a.price : "", a.kind] : [null, a.kind]),
     ]);
-    if (a.estimate) row.getCell(9).value = "Aprox. " + a.qty + " " + a.unit;
+    if (economic && a.priceEstimate)
+      row.getCell(10).value = "Aprox. " + a.price;
+    if (a.estimate)
+      row.getCell(economic ? 9 : 6).value = "Aprox. " + a.qty + " " + a.unit;
     row.getCell(3).dataValidation = {
       type: "list",
       formulae: ['"' + units.join(",") + '"'],
     };
-    row.getCell(6).value = {
-      formula:
-        "IF(OR(A" +
-        i +
-        '="",COUNT(B' +
-        i +
-        ",D" +
-        i +
-        ')<2),"",B' +
-        i +
-        "*D" +
-        i +
-        "/IF(OR(C" +
-        i +
-        '="g",C' +
-        i +
-        '="ml"),1000,1))',
-      result: c.parts[i - 21] ?? "",
-    };
-    row.getCell(7).value = {
+    if (economic)
+      row.getCell(6).value = {
+        formula:
+          "IF(OR(A" +
+          i +
+          '="",COUNT(B' +
+          i +
+          ",D" +
+          i +
+          ')<2),"",B' +
+          i +
+          "*D" +
+          i +
+          "/IF(OR(C" +
+          i +
+          '="g",C' +
+          i +
+          '="ml"),1000,1))',
+        result: c.parts[i - 21] ?? "",
+      };
+    row.getCell(economic ? 7 : 4).value = {
       formula: "IFERROR(IF(B" + i + '="","",B' + i + '/B7),"")',
       result: a.qty ? +a.qty / +r.servings : "",
     };
+    if (!economic) continue;
     row.getCell(8).value = {
       formula: "IFERROR(F" + i + "/B" + (end + 1) + ',"")',
       result:
@@ -193,15 +223,17 @@ export async function output(r: Recipe, format: string) {
       c.percent,
     ],
   ];
-  sums.forEach(([label, formula, value]) =>
-    s.addRow([label, { formula, result: value ?? "" }]),
-  );
+  if (economic)
+    sums.forEach(([label, formula, value]) =>
+      s.addRow([label, { formula, result: value ?? "" }]),
+    );
   s.eachRow((row, i) => {
     const head = i === 1 || i === 20;
     row.height = row.height || 22;
     row.eachCell((cell) => {
       cell.font = {
-        name: "Calibri",
+        name: i === 1 ? "Georgia" : "Calibri",
+        size: i === 1 ? 17 : 11,
         bold: head || cell.col === "A",
         color: { argb: head ? "FFFFFFFF" : "FF30321D" },
       };
@@ -210,10 +242,30 @@ export async function output(r: Recipe, format: string) {
         pattern: "solid",
         fgColor: { argb: head ? "FF34371E" : i % 2 ? "FFFAF5EA" : "FFF1ECE0" },
       };
+      if (i === 1)
+        cell.alignment = { horizontal: "left", indent: 6, vertical: "middle" };
+      if (i === 20) cell.alignment = { wrapText: true, vertical: "middle" };
       if (cell.formula) cell.numFmt = cell.col === "H" ? "0.00%" : "0.00";
+      if (
+        economic &&
+        ((i >= 21 && i <= end && ["D", "F"].includes(String(cell.col))) ||
+          (i === 12 && cell.col === "B") ||
+          (i > end && i < end + 5 && cell.col === "B"))
+      )
+        cell.numFmt = '0.00 "€"';
+      if (economic && i === end + 5 && cell.col === "B")
+        cell.numFmt = '0.00 "%"';
     });
   });
-  download(r, new Blob([await book.xlsx.writeBuffer()]), "xlsx");
+  s.getRow(20).height = 34;
+  if (economic) s.getColumn(5).hidden = true;
+  s.getColumn(economic ? 9 : 6).hidden = false;
+  if (economic) s.getRow(end + 1).height = 30;
+  download(
+    { ...r, name: (r.name || "Plantilla") + "-" + docName(economic) },
+    new Blob([await book.xlsx.writeBuffer()]),
+    "xlsx",
+  );
 }
 export const money = (n: number | null) =>
   n === null
@@ -256,6 +308,7 @@ export async function readRecipe(f: File) {
         a.price,
         a.kind,
         a.estimate ? "Aprox. " + a.qty + " " + a.unit : "",
+        a.priceEstimate ? "Aprox. " + a.price : "",
       ]);
   } else {
     let table: string[][] = [];
@@ -271,18 +324,22 @@ export async function readRecipe(f: File) {
           value(row.getCell(j + 1).text),
         );
       });
-      if (table[0]?.[0] === title) {
+      if (
+        table[0]?.[0] === title ||
+        table[0]?.[0] === "Mise en Place · Escandallo"
+      ) {
         keys.forEach((k, i) => {
           r[k] = table[i + 1]?.[1] || "";
         });
-        const img = s.getImages()[0];
+        const img = s.getImages().find((a) => a.range.tl.nativeRow > 0);
         if (img) {
           const image = book.getImage(+img.imageId);
-          if (image?.buffer && image.extension === "jpeg") {
+          if (image?.buffer && ["jpeg", "png"].includes(image.extension)) {
             const bytes = new Uint8Array(image.buffer);
             let binary = "";
             for (const b of bytes) binary += String.fromCharCode(b);
-            r.image = "data:image/jpeg;base64," + btoa(binary);
+            r.image =
+              "data:image/" + image.extension + ";base64," + btoa(binary);
           }
         }
       } else if (
@@ -326,6 +383,7 @@ export async function readRecipe(f: File) {
       /^(precio|coste unit)/i,
       /^representación/i,
       /^cantidad aproximada$/i,
+      /^precio orientativo$/i,
     ].map((re) => table[start].findIndex((x) => re.test(x.trim())));
     function useColumns(selected: number[]) {
       if (selected[0] < 0)
@@ -341,7 +399,7 @@ export async function readRecipe(f: File) {
       }
       return loadRows(r, result);
     }
-    if (cols.slice(0, 4).includes(-1))
+    if (cols.slice(0, table[0]?.[0] === title ? 3 : 4).includes(-1))
       throw new Mapping(table[start], cols, useColumns);
     return useColumns(cols);
   }
@@ -349,7 +407,8 @@ export async function readRecipe(f: File) {
 }
 function loadRows(r: Recipe, rows: unknown[][]) {
   if (rows.length > 200) throw Error("Máximo 200 ingredientes.");
-  r.rows = rows.map(([name, q, u, p, k, source]) => ({
+  r.rows = rows.map(([name, q, u, p, k, source, priceSource]) => ({
+    priceEstimate: priceSource === "Aprox. " + p,
     ...(source === "Aprox. " + q + " " + u && +numeric(q) > 0 && +r.servings > 0
       ? { estimate: +numeric(q) / +r.servings }
       : {}),

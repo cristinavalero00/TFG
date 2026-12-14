@@ -54,12 +54,26 @@ export function ingredient(name = "", kind = "") {
 export type Row = ReturnType<typeof ingredient> & {
   estimate?: number;
   manual?: boolean;
+  priceEstimate?: boolean;
+  fixedPrice?: boolean;
 };
 export function editRow(row: Row, patch: Partial<Row>): Row {
   const next = { ...row, ...patch };
-  if ("qty" in patch || "unit" in patch || "name" in patch) {
+  if (
+    ("name" in patch || "unit" in patch) &&
+    row.estimate &&
+    !("qty" in patch)
+  ) {
+    next.qty = "";
+    delete next.estimate;
+  }
+  if ("qty" in patch) {
     delete next.estimate;
     next.manual = true;
+  }
+  if ("price" in patch) {
+    next.priceEstimate = false;
+    next.fixedPrice = true;
   }
   return next;
 }
@@ -67,7 +81,7 @@ export function scaleEstimates(rows: Row[], servings: string) {
   if (!Number.isInteger(+servings) || +servings < 1) return rows;
   return rows.map((a) =>
     a.estimate
-      ? { ...a, qty: String(Math.round(a.estimate * +servings * 10) / 10) }
+      ? { ...a, qty: String(+(a.estimate * +servings).toFixed(4)) }
       : a,
   );
 }
@@ -127,7 +141,100 @@ export function blank() {
     image: "",
   };
 }
-export type Recipe = ReturnType<typeof blank>;
+export type Recipe = ReturnType<typeof blank> & {
+  auto?: Partial<Record<Key, boolean>>;
+};
+// Editable catalogue examples in euros per kg or litre, not live supplier quotes.
+const prices: Record<string, number> = {
+  zucchini: 2.4,
+  carrot: 1.6,
+  broccoli: 3.5,
+  sprout: 26,
+  tomato: 5,
+  asparagus: 8,
+  salmon: 19,
+  protein: 16,
+  scallop: 36,
+  mushroom: 6,
+  quenelle: 10,
+  flower: 90,
+  dot: 8,
+  stroke: 8,
+  base: 6,
+  line: 8,
+  circle: 8,
+  potato: 1.8,
+  beet: 2.5,
+  cucumber: 2,
+  pea: 4,
+  olive: 6,
+  blueberry: 15,
+  tofu: 8,
+  cheese: 14,
+};
+export function basis(unit: string) {
+  return ["g", "kg"].includes(unit)
+    ? "kg"
+    : ["ml", "l"].includes(unit)
+      ? "l"
+      : unit;
+}
+export function estimated(recipe: Recipe, patch: Partial<Recipe> = {}): Recipe {
+  const r = { ...recipe, ...patch, auto: { ...recipe.auto } };
+  const n = +r.servings;
+  r.rows = scaleEstimates(r.rows, n.toString()).map((row) => {
+    if (!row.name.trim()) return row;
+    const kind = match(row.name) || row.kind;
+    const ref = Object.hasOwn(prices, kind) ? prices[kind] : 8;
+    const base = basis(row.unit);
+    const piece = Object.hasOwn(portions, kind) ? portions[kind] : 30;
+    const amount =
+      base === "kg" || base === "l"
+        ? 1000
+        : row.unit === "cucharada"
+          ? 15
+          : row.unit === "cucharadita"
+            ? 5
+            : piece;
+    const a = { ...row };
+    if ((!a.price && !a.fixedPrice) || a.priceEstimate) {
+      a.price = String(Math.max(0.01, Math.round((ref * amount) / 10) / 100));
+      a.priceEstimate = true;
+    }
+    if (!a.qty && !a.manual && n > 0) {
+      a.estimate = ["kg", "l"].includes(row.unit)
+        ? piece / 1000
+        : ["g", "ml"].includes(row.unit)
+          ? piece
+          : 1;
+      a.qty = String(+(a.estimate * n).toFixed(4));
+    }
+    return a;
+  });
+  const propose = (key: Key, v: string) => {
+    if (key in patch) r.auto[key] = false;
+    if (r.auto[key] ?? !r[key]) {
+      r[key] = v;
+      r.auto[key] = true;
+    }
+  };
+  propose("tax", "10");
+  const { portion } = costs(r);
+  propose(
+    "pvp",
+    portion !== null && r.tax
+      ? ((portion * (1 + +r.tax / 100)) / 0.3).toFixed(2)
+      : "",
+  );
+  const grams = r.rows.reduce(
+    (sum, a) =>
+      sum + (a.unit === "g" ? +a.qty : a.unit === "kg" ? +a.qty * 1000 : 0),
+    0,
+  );
+  propose("weight", grams && n > 0 ? String(+(grams / n).toFixed(1)) : "");
+  return r;
+}
+
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -142,10 +249,7 @@ export function fromPlate(p: Project, old?: Recipe) {
   if (!old) r.name = p.name;
   r.dish = plates.find((d) => d.id === p.plate)?.name || "";
   for (const a of r.rows) {
-    if (
-      a.estimate &&
-      +a.qty !== Math.round(a.estimate * +r.servings * 10) / 10
-    ) {
+    if (a.estimate && +a.qty !== +(a.estimate * +r.servings).toFixed(4)) {
       delete a.estimate;
       a.manual = true;
     }
@@ -169,8 +273,7 @@ export function fromPlate(p: Project, old?: Recipe) {
     if (!["g", "ml"].includes(a.unit)) continue;
     a.estimate = Math.max(0.1, Math.round(sum * 10) / 10);
   }
-  r.rows = scaleEstimates(r.rows, r.servings);
-  return r;
+  return estimated(r);
 }
 export function check(r: Recipe) {
   if (r.rows.length > 200) throw Error("La ficha admite hasta 200 filas.");

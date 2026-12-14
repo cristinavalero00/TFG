@@ -1,5 +1,10 @@
 import "./recipe.css";
 import {
+  basis,
+  estimated,
+  fields,
+  costs,
+  check,
   linkedRecipe,
   fromPlate,
   editRow,
@@ -622,9 +627,16 @@ export default function App() {
       setExportError("No se ha podido generar la vista previa.");
     }
   }, [dialog, exportView, includeGuides, project, paintReady]);
+  const [economic, chooseCost] = useState(false);
+  const [excel, setExcel] = useState(false);
   const [printRecipe, print] = useState<Recipe | null>(null);
   const openExport = () => {
-    print(fromPlate(project, linkedRecipe(project.id)));
+    const draft = fromPlate(project, linkedRecipe(project.id));
+    if (guide !== "none")
+      draft.guide = guides.find((g) => g.id === guide)?.name || "";
+    print(draft);
+    chooseCost(false);
+    setExcel(false);
     setFormat("pdf");
     setExportView("top");
     setIncludeGuides(false);
@@ -641,93 +653,21 @@ export default function App() {
       const img = scene.current!.capture(exportView, includeGuides);
       if (format === "png") downloadData(img, `${fileName(project.name)}.png`);
       else {
-        const { jsPDF } = await import("jspdf");
-        const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true });
-        for (const [file, font, style] of [
-          ["PublicSans-Regular.ttf", "PublicSans", "normal"],
-          ["PublicSans-Semibold.ttf", "PublicSans", "bold"],
-          ["DMSerifDisplay-Regular.ttf", "DMSerifDisplay", "normal"],
-        ]) {
-          const response = await fetch("/fonts/" + file);
-          if (!response.ok)
-            throw Error("No se ha podido cargar la tipografía del PDF.");
-          const bytes = new Uint8Array(await response.arrayBuffer());
-          let binary = "";
-          for (const byte of bytes) binary += String.fromCharCode(byte);
-          pdf.addFileToVFS(file, btoa(binary));
-          pdf.addFont(file, font, style);
-        }
-        pdf.setFillColor("#f7f1e5");
-        pdf.rect(0, 0, 210, 297, "F");
-        pdf.setTextColor("#30321d");
-        pdf.setFont("PublicSans", "bold");
-        pdf.setFontSize(11);
-        pdf.text("MISE EN PLACE", 18, 19);
-        pdf.setFont("PublicSans", "normal");
-        pdf.setFontSize(9);
-        pdf.text("Ficha técnica visual", 18, 26);
-        pdf.setFont("DMSerifDisplay", "normal");
-        pdf.setFontSize(22);
-        const title = pdf.splitTextToSize(project.name, 174);
-        pdf.text(title, 18, 41);
-        let y = 45 + title.length * 8;
-        pdf.addImage(img, "PNG", 30, y, 150, 150, undefined, "FAST");
-        y += 160;
-        const ensure = (height: number) => {
-          if (y + height > 278) {
-            pdf.addPage();
-            pdf.setFillColor("#f7f1e5");
-            pdf.rect(0, 0, 210, 297, "F");
-            y = 22;
-          }
-        };
-        pdf.setFontSize(12);
-        pdf.setFont("PublicSans", "bold");
-        ensure(15);
-        pdf.text(
-          printRecipe
-            ? "Ingredientes · " +
-                printRecipe.servings +
-                (printRecipe.servings === "1" ? " ración" : " raciones")
-            : "Elementos del emplatado",
-          18,
-          y,
+        if (!printRecipe) return;
+        check(printRecipe);
+        const { output } = await import("./recipeFiles");
+        await output(
+          {
+            ...printRecipe,
+            image: img,
+            instructions: [printRecipe.instructions, exportNotes]
+              .filter(Boolean)
+              .join("\n"),
+          },
+          excel ? "Excel" : "PDF",
+          economic,
         );
-        y += 8;
-        pdf.setFontSize(10);
-        pdf.setFont("PublicSans", "normal");
-        const ingredients = printItems;
-        for (const text of ingredients) {
-          const lines = pdf.splitTextToSize(text, 174);
-          ensure(lines.length * 5 + 3);
-          pdf.text(lines, 18, y);
-          y += lines.length * 5 + 2;
-        }
-        if (exportNotes.trim()) {
-          ensure(17);
-          y += 7;
-          pdf.setFont("PublicSans", "bold");
-          pdf.text("Notas de montaje", 18, y);
-          y += 7;
-          pdf.setFont("PublicSans", "normal");
-          for (const line of pdf.splitTextToSize(exportNotes, 174)) {
-            ensure(6);
-            pdf.text(line, 18, y);
-            y += 5;
-          }
-        }
-        for (let p = 1; p <= pdf.getNumberOfPages(); p++) {
-          pdf.setPage(p);
-          pdf.setFontSize(8);
-          pdf.setTextColor("#686658");
-          pdf.text(
-            `Mise en Place · ${new Date().toLocaleDateString("es-ES")} · ${p}/${pdf.getNumberOfPages()}`,
-            18,
-            288,
-          );
-        }
-        pdf.save(`${fileName(project.name)}.pdf`);
-        if (exportNotes !== project.notes)
+        if (!economic && exportNotes !== project.notes)
           commit((p) => ({ ...p, notes: exportNotes }));
       }
       setDialog(null);
@@ -766,6 +706,10 @@ export default function App() {
         true,
       );
     }
+  };
+  const reviewCosts = printRecipe && costs(printRecipe);
+  const review = (p: Partial<Recipe>) => {
+    if (printRecipe) print(estimated(printRecipe, p));
   };
   const printItems =
     printRecipe?.rows.map(
@@ -879,10 +823,10 @@ export default function App() {
             mueven 1 mm; Mayús + flecha mueve 10 mm.
           </p>
           <p>
-            Grosor modifica el volumen del ingrediente. Elevación lo separa de
-            la superficie del plato. No se simulan gravedad ni colisiones. El
-            orden de Capas organiza la lista; la posición 3D determina qué se ve
-            delante.
+            La gravedad ajusta la altura de cada pieza sobre la vajilla y las
+            capas inferiores al soltarla. Cambia el orden en Capas para decidir
+            qué queda encima. Al editar Elevación pasas al modo manual. Reactiva
+            Gravedad para volver a apoyar las piezas.
           </p>
         </>
       ) : helpTopic === 3 ? (
@@ -1742,6 +1686,11 @@ export default function App() {
                     </button>
                     {advanced && (
                       <div className="advanced-fields">
+                        {project.gravity !== false && (
+                          <small>
+                            Al editar la elevación pasarás al modo manual.
+                          </small>
+                        )}
                         <NumberField
                           label="Elevación"
                           value={item.elevation}
@@ -1749,7 +1698,15 @@ export default function App() {
                           max={200}
                           unit="mm"
                           disabled={item.locked}
-                          onCommit={(v) => patchItem(item.id, { elevation: v })}
+                          onCommit={(v) =>
+                            commit((p) => ({
+                              ...p,
+                              gravity: false,
+                              items: p.items.map((a) =>
+                                a.id === item.id ? { ...a, elevation: v } : a,
+                              ),
+                            }))
+                          }
                         />
                         <NumberField
                           label="Posición horizontal"
@@ -1881,6 +1838,17 @@ export default function App() {
                 <section className="layers">
                   <div className="panel-title">
                     <h2>Capas</h2>
+                    <label className="checkbox-field">
+                      <input
+                        type="checkbox"
+                        checked={project.gravity !== false}
+                        onChange={(e) => {
+                          const gravity = e.target.checked;
+                          commit((p) => ({ ...p, gravity }));
+                        }}
+                      />
+                      Gravedad
+                    </label>
                     <span className="count">{project.items.length}</span>
                   </div>
                   {!project.items.length ? (
@@ -2281,10 +2249,22 @@ export default function App() {
         >
           <div className="segmented export-tabs">
             <button
-              className={format === "pdf" ? "active" : ""}
-              onClick={() => setFormat("pdf")}
+              className={format === "pdf" && !economic ? "active" : ""}
+              onClick={() => {
+                setFormat("pdf");
+                chooseCost(false);
+              }}
             >
-              Ficha técnica PDF
+              Ficha técnica
+            </button>
+            <button
+              className={format === "pdf" && economic ? "active" : ""}
+              onClick={() => {
+                setFormat("pdf");
+                chooseCost(true);
+              }}
+            >
+              Escandallo
             </button>
             <button
               className={format === "png" ? "active" : ""}
@@ -2299,37 +2279,79 @@ export default function App() {
                 <span>Nombre del emplatado</span>
                 <strong>{project.name}</strong>
               </div>
-              <fieldset>
-                <legend>Vista de la composición</legend>
-                <label>
-                  <input
-                    type="radio"
-                    name="exportView"
-                    checked={exportView === "top"}
-                    onChange={() => setExportView("top")}
-                  />
-                  Vista cenital
+              {format === "pdf" && (
+                <label className="form-field">
+                  Formato
+                  <select
+                    aria-label="Formato del documento"
+                    value={excel ? "xlsx" : "pdf"}
+                    onChange={(e) => setExcel(e.target.value === "xlsx")}
+                  >
+                    <option value="pdf">PDF</option>
+                    <option value="xlsx">Excel (.xlsx)</option>
+                  </select>
                 </label>
-                <label>
-                  <input
-                    type="radio"
-                    name="exportView"
-                    checked={exportView === "current"}
-                    onChange={() => setExportView("current")}
-                  />
-                  Vista actual
-                </label>
-              </fieldset>
-              <label className="checkbox-field">
-                <input
-                  type="checkbox"
-                  checked={includeGuides}
-                  onChange={(e) => setIncludeGuides(e.target.checked)}
-                />
-                Incluir guías de composición
-              </label>
+              )}
+              {(!economic || format === "png") && (
+                <>
+                  <fieldset>
+                    <legend>Vista de la composición</legend>
+                    <label>
+                      <input
+                        type="radio"
+                        name="exportView"
+                        checked={exportView === "top"}
+                        onChange={() => setExportView("top")}
+                      />
+                      Vista cenital
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="exportView"
+                        checked={exportView === "current"}
+                        onChange={() => setExportView("current")}
+                      />
+                      Vista actual
+                    </label>
+                  </fieldset>
+                  <label className="checkbox-field">
+                    <input
+                      type="checkbox"
+                      checked={includeGuides}
+                      onChange={(e) => setIncludeGuides(e.target.checked)}
+                    />
+                    Incluir guías de composición
+                  </label>
+                </>
+              )}
               {format === "pdf" ? (
                 <>
+                  {printRecipe && (
+                    <div className="review-grid">
+                      {(economic
+                        ? (["servings", "tax", "pvp"] as const)
+                        : ([
+                            "servings",
+                            "weight",
+                            "prep",
+                            "cook",
+                            "temp",
+                          ] as const)
+                      ).map((k) => (
+                        <label key={k}>
+                          {fields[k]} {printRecipe.auto?.[k] ? "~" : ""}
+                          <input
+                            aria-label={fields[k]}
+                            type="number"
+                            step="any"
+                            value={printRecipe[k]}
+                            onChange={(e) => review({ [k]: e.target.value })}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  )}
                   {printRecipe && printRecipe.rows.length > 0 && (
                     <div className="qty-review">
                       <strong>
@@ -2337,14 +2359,15 @@ export default function App() {
                         {printRecipe.servings === "1" ? "ración" : "raciones"}
                       </strong>
                       <p>
-                        Revisa las estimaciones antes de descargar. Los ajustes
-                        aquí solo afectan a este PDF. Para conservarlos, edita y
-                        guarda la ficha técnica.
+                        ~ indica estimaciones.{" "}
+                        {economic &&
+                          "Precios de ejemplo en euros. PVP basado en un coste del 30 % sobre venta neta. Revisa el IVA."}{" "}
+                        Estos ajustes solo afectan a la descarga. Para
+                        conservarlos, edita y guarda la ficha técnica.
                       </p>
                       {printRecipe.rows.map((a, i) => {
                         const adjust = (patch: Partial<typeof a>) =>
-                          print({
-                            ...printRecipe,
+                          review({
                             rows: printRecipe.rows.map((v, j) =>
                               i === j ? editRow(v, patch) : v,
                             ),
@@ -2372,21 +2395,58 @@ export default function App() {
                                 <option key={u}>{u}</option>
                               ))}
                             </select>
+                            {economic && (
+                              <>
+                                <span>
+                                  {a.priceEstimate ? "~ " : ""}€ /{" "}
+                                  {basis(a.unit)}
+                                </span>
+                                <input
+                                  aria-label={"Precio de " + a.name}
+                                  min="0"
+                                  step="any"
+                                  type="number"
+                                  value={a.price}
+                                  onChange={(e) =>
+                                    adjust({ price: e.target.value })
+                                  }
+                                />
+                                <strong>
+                                  {reviewCosts?.parts[i]?.toFixed(2) ?? "—"} €
+                                </strong>
+                              </>
+                            )}
                           </div>
                         );
                       })}
                     </div>
                   )}
-                  <label className="form-field">
-                    Notas de montaje (opcional)
-                    <textarea
-                      value={exportNotes}
-                      maxLength={10000}
-                      onChange={(e) => setExportNotes(e.target.value)}
-                      placeholder="Escribe una indicación para el montaje…"
-                      rows={4}
-                    />
-                  </label>
+                  {!economic && printRecipe && (
+                    <>
+                      {(["steps", "instructions", "allergens"] as const).map(
+                        (k) => (
+                          <label className="form-field" key={k}>
+                            {fields[k]}
+                            <textarea
+                              rows={2}
+                              value={printRecipe[k]}
+                              onChange={(e) => review({ [k]: e.target.value })}
+                            />
+                          </label>
+                        ),
+                      )}
+                      <label className="form-field">
+                        Notas de montaje (opcional)
+                        <textarea
+                          value={exportNotes}
+                          maxLength={10000}
+                          onChange={(e) => setExportNotes(e.target.value)}
+                          placeholder="Escribe una indicación para el montaje…"
+                          rows={4}
+                        />
+                      </label>
+                    </>
+                  )}
                 </>
               ) : (
                 <div className="local-note">
@@ -2402,20 +2462,40 @@ export default function App() {
             </section>
             <section className="export-preview">
               <h3>
-                Vista previa · {format === "pdf" ? "Ficha PDF" : "Imagen PNG"}
+                Vista previa ·{" "}
+                {format === "pdf"
+                  ? (economic ? "Escandallo" : "Ficha técnica") +
+                    (excel ? " · Excel" : " · PDF")
+                  : "Imagen PNG"}
               </h3>
               <div className={format === "pdf" ? "pdf-sheet" : "png-sheet"}>
                 {format === "pdf" && <h4>{project.name}</h4>}
                 {!paintReady && (
                   <p role="status">Preparando los materiales ilustrados…</p>
                 )}
-                {preview && (
+                {(!economic || format === "png") && preview && (
                   <img
                     src={preview}
                     alt="Vista previa exacta del emplatado a exportar"
                   />
                 )}
-                {format === "pdf" && (
+                {format === "pdf" && economic && reviewCosts && (
+                  <div className="summary-cost">
+                    {Object.entries({
+                      Ingredientes: reviewCosts.total,
+                      "Coste por ración": reviewCosts.portion,
+                      "Venta neta": reviewCosts.net,
+                      "Margen por ración": reviewCosts.margin,
+                    }).map(([label, v]) => (
+                      <p key={label}>
+                        {label}
+                        <strong>{v?.toFixed(2) ?? "—"} €</strong>
+                      </p>
+                    ))}
+                    <p>El margen descuenta solo los ingredientes.</p>
+                  </div>
+                )}
+                {format === "pdf" && !economic && (
                   <>
                     <strong>Elementos</strong>
                     <p>{printItems.join(" · ") || "Sin ingredientes"}</p>
@@ -2446,7 +2526,8 @@ export default function App() {
               disabled={
                 exporting ||
                 !preview ||
-                (format === "pdf" && printRecipe?.rows.some((a) => +a.qty < 0))
+                (format === "pdf" &&
+                  printRecipe?.rows.some((a) => +a.qty < 0 || +a.price < 0))
               }
             >
               {exporting ? (
@@ -2454,7 +2535,9 @@ export default function App() {
               ) : (
                 <Download size={16} />
               )}{" "}
-              {exporting ? "Generando…" : `Descargar ${format.toUpperCase()}`}
+              {exporting
+                ? "Generando…"
+                : `Descargar ${format === "pdf" && excel ? "Excel" : format.toUpperCase()}`}
             </button>
           </div>
         </Modal>
