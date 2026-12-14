@@ -65,15 +65,23 @@ with sync_playwright() as p:
  page.locator('.recipe input[type=file]').set_input_files(OUT/'receta.xlsx')
  expect(page.locator('.recipe')).to_contain_text('Importación provisional')
  expect(page.get_by_label('Cantidad 1',exact=True)).to_have_value('500')
- click('Sugerir emplatados')
- click('Usar composición triangular')
- expect(page.locator('canvas')).to_be_visible()
- click('Guardar')
- expect(page.locator('.project-title')).to_contain_text('Guardado en este navegador')
- assert page.evaluate("JSON.parse(localStorage['mise-en-place.projects.v1']).length")==2
- assert not errors,errors
- print('PASS giro, copiar, pegar, ficha, costes, PDF, Excel, JSON, recuperación y sugerencia')
- click('Mis emplatados')
+ expect(button('Sugerir emplatados')).to_have_count(0)
+ click('Guardar ficha')
+ click('Mis fichas técnicas')
+ assert page.evaluate("JSON.parse(localStorage['mise-en-place.projects.v1']).length")==1
+ from openpyxl import Workbook
+ workbook=Workbook()
+ workbook.active.append(['Tarifa','Producto','Medida','Peso'])
+ workbook.active.append([4.5,'Tofu','g',250])
+ workbook.save(OUT/'personalizada.xlsx')
+ page.locator('.recipe input[type=file]').set_input_files(OUT/'personalizada.xlsx')
+ for label,index in [('Ingrediente','1'),('Cantidad','3'),('Unidad','2'),('Precio de compra','0')]:
+  page.get_by_role('combobox',name=label,exact=True).select_option(index)
+ click('Revisar ficha')
+ for field,value in [('Ingrediente','Tofu'),('Cantidad','250'),('Precio','4.5')]:
+  expect(page.get_by_label(field+' 1',exact=True)).to_have_value(value)
+ click('Guardar ficha')
+ print('PASS giro, copiar, pegar, ficha, costes, PDF, Excel propio y recuperación')
  click('Mis fichas técnicas')
  page.locator('.recipe input[type=file]').set_input_files(OUT/'receta.json')
  expect(page.get_by_label('Ingrediente 2',exact=True)).to_have_value('Salmón')

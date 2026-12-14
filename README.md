@@ -36,7 +36,7 @@ npm test
 npm run build
 ```
 
-Prueba funcional de navegador, con Python Playwright y Chromium instalados, contra el servidor de desarrollo o el compilado:
+Prueba funcional de navegador, con Playwright para Python, openpyxl y Chromium instalados, contra el servidor de desarrollo o el compilado:
 
 ```sh
 python tests/browser.py
@@ -71,7 +71,6 @@ Desde el editor, abre **Ficha técnica** para recoger la imagen cenital y una fi
 - En **Ingredientes** introduce cantidades totales y precios de compra por kg, litro o unidad indicada. El editor propone cantidades orientativas a partir de porciones de referencia, el tamaño relativo de las piezas visibles y las raciones. Comprueba los pesos reales. Las cantidades editadas en la ficha se mantienen al guardarla. Los cambios de cantidades y precios en Exportar solo afectan al documento actual. En **Costes**, indica PVP con IVA por ración y el porcentaje de IVA. El margen solo descuenta ingredientes.
 - En **Mis fichas técnicas** puedes crear, buscar, asociar, duplicar y eliminar fichas. Para llevarte la receta utiliza Excel o JSON y vuelve a vincularla al proyecto tras importarla. La copia editable del proyecto contiene la composición gráfica.
 - La importación admite fichas JSON, la primera hoja de un XLSX o un CSV con cabeceras. Utiliza la plantilla para conservar los campos generales. Para otras tablas identifica las columnas de ingredientes, unidades, cantidades y precios. Revisa los datos antes de guardar. Límite de 5 MB y 200 ingredientes por ficha.
-- En **Sugerir emplatados** elige una distribución. Los esquemas son orientativos. Puedes cambiar la representación de cada alimento o marcarlo como «No mostrar». Se guarda la ficha de partida y se abre una propuesta como proyecto nuevo con su propia ficha. Guarda también el nuevo proyecto para conservarlo.
 - El recorrido de inicio explica la selección, el orden de las capas y el tirador de giro. Mayús ajusta el giro a intervalos de 15°. Ctrl o Cmd + C y V copia y pega el elemento en el editor.
 
 ### Documentos de cocina

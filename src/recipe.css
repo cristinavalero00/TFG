@@ -144,8 +144,7 @@
   vertical-align: top;
   max-width: 100px;
 }
-.recipe td:first-child,
-.recipe td:nth-child(8) {
+.recipe td:first-child {
   width: 18%;
 }
 .recipe td:nth-child(3) {

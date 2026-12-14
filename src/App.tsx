@@ -915,18 +915,6 @@ export default function App() {
             guide={guide}
             capture={() => scene.current?.capture("top", false) || ""}
             close={() => setBook(null)}
-            protect={async () =>
-              !dirty ||
-              (confirm(
-                "Guarda el emplatado actual antes de abrir una propuesta. ¿Guardar y continuar?",
-              ) &&
-                (await store()))
-            }
-            create={(p, mode) => {
-              setBook(null);
-              open(p);
-              setGuide(mode);
-            }}
           />
         </Suspense>
       )}

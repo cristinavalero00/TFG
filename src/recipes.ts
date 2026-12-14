@@ -1,7 +1,5 @@
 import { itemDepth } from "./composition.ts";
 import {
-  newProject,
-  newItem,
   resources,
   plates,
   uid,
@@ -314,49 +312,6 @@ export function costs(r: Recipe) {
     margin: net !== null && portion !== null ? net - portion : null,
     percent: net && portion !== null ? (100 * portion) / net : null,
   };
-}
-export const layouts = ["triangular", "asymmetric", "horizontal", "symmetric"];
-export function suggest(r: Recipe, mode: string) {
-  const p = newProject();
-  p.name = r.name;
-  p.plate = plates.find((d) => d.name === r.dish)?.id || "round";
-  if (p.plate === "slate") p.plateColor = "#454740";
-  const rows = r.rows.filter((a) => a.kind !== "omit");
-  const n = rows.length;
-  p.items = rows.map((row, i) => {
-    const angle = (i * 2 * Math.PI) / n - Math.PI / 2;
-    let x = 72 * Math.cos(angle),
-      z = 72 * Math.sin(angle);
-    if (n === 1) x = z = 0;
-    else if (mode === "triangular") {
-      const group = i % 3,
-        offset = Math.floor(i / 3) * 2.4;
-      x = [0, -52, 52][group] + Math.cos(offset) * Math.sqrt((i / 3) | 0) * 18;
-      z = [-54, 36, 36][group] + Math.sin(offset) * Math.sqrt((i / 3) | 0) * 18;
-    } else if (mode === "horizontal") {
-      const cols = Math.min(6, n),
-        count = Math.min(cols, n - Math.floor(i / cols) * cols);
-      x = ((i % cols) - (count - 1) / 2) * Math.min(58, 164 / (cols - 1));
-      z = (Math.floor(i / cols) - (Math.ceil(n / cols) - 1) / 2) * 36;
-    } else if (mode === "asymmetric") {
-      x = i ? 38 + Math.cos(angle) * 36 : -48;
-      z = i ? Math.sin(angle) * 62 : 10;
-    }
-    const length = Math.hypot(x, z);
-    if (length > 88) {
-      x *= 88 / length;
-      z *= 88 / length;
-    }
-    const a = newItem(row.kind || match(row.name) || "circle", x, z);
-    const scale = Math.min(1, (n > 6 ? 28 : 58) / a.width);
-    return {
-      ...a,
-      name: row.name,
-      width: a.width * scale,
-      depth: Math.max(2, a.depth! * scale),
-    };
-  });
-  return p;
 }
 export const storage = "mise-en-place.recipes.v1";
 export function read(): Recipe[] {

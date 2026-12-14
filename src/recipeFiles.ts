@@ -258,7 +258,7 @@ export async function output(r: Recipe, format: string, economic = false) {
     });
   });
   s.getRow(20).height = 34;
-  if (economic) s.getColumn(5).hidden = true;
+  s.getColumn(5).hidden = true;
   s.getColumn(economic ? 9 : 6).hidden = false;
   if (economic) s.getRow(end + 1).height = 30;
   download(

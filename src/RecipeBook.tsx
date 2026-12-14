@@ -13,13 +13,11 @@ import {
   units,
   fromPlate,
   match,
-  layouts,
-  suggest,
   type Recipe,
   type Row,
 } from "./recipes";
 import { money, output, readRecipe, Mapping } from "./recipeFiles";
-import { uid, resources, plates, guides, type Project } from "./model";
+import { uid, plates, guides, type Project } from "./model";
 import { read, storage } from "./recipes";
 export default function RecipeBook({
   project,
@@ -27,16 +25,12 @@ export default function RecipeBook({
   guide,
   capture,
   close,
-  create,
-  protect,
 }: {
   project?: Project;
-  protect: () => Promise<boolean>;
   projects: Project[];
   guide: string;
   capture: () => string;
   close: () => void;
-  create: (p: Project, guide: string) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [list, setList] = useState<Recipe[]>([]),
@@ -178,7 +172,6 @@ export default function RecipeBook({
     "Ingredientes",
     "Costes",
     "Elaboración",
-    "Sugerir emplatados",
   ];
   const visible = list.filter(
     (a) =>
@@ -232,7 +225,6 @@ export default function RecipeBook({
                 "Cantidad",
                 "Unidad",
                 "Precio de compra",
-                "Representación",
               ].map((label, i) => (
                 <label key={label}>
                   {label}
@@ -468,7 +460,7 @@ export default function RecipeBook({
                   </div>
                 </>
               )}
-              {tab !== 1 && tab !== 4 && (
+              {tab !== 1 && (
                 <div className="rgrid">
                   {keys
                     .filter((k) =>
@@ -543,7 +535,6 @@ export default function RecipeBook({
                           "Coste",
                           "Por ración",
                           "% coste",
-                          "Representación",
                           "",
                         ].map((k) => (
                           <th key={k}>{k}</th>
@@ -625,23 +616,6 @@ export default function RecipeBook({
                               : "—"}
                           </td>
                           <td>
-                            <select
-                              aria-label={"Representación " + (i + 1)}
-                              value={a.kind}
-                              onChange={(e) =>
-                                change(i, { kind: e.target.value })
-                              }
-                            >
-                              <option value="">Forma circular</option>
-                              <option value="omit">No mostrar</option>
-                              {resources.map((v) => (
-                                <option key={v.kind} value={v.kind}>
-                                  {v.name}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-                          <td>
                             <button
                               aria-label={"Quitar fila " + (i + 1)}
                               onClick={() =>
@@ -695,73 +669,6 @@ export default function RecipeBook({
                     El margen descuenta solo ingredientes. Completa todas las
                     cantidades y precios para calcular el coste.
                   </p>
-                </>
-              )}
-              {tab === 4 && (
-                <>
-                  <p>
-                    Configura las formas en Ingredientes. Los productos sin
-                    equivalencia se muestran como círculos. La primera fila
-                    visible se toma como principal. Cada propuesta crea un
-                    proyecto independiente y una copia vinculada de la ficha.
-                  </p>
-                  {!r.rows.some((a) => a.kind !== "omit") ? (
-                    <p>Añade al menos un ingrediente visible.</p>
-                  ) : (
-                    <div className="rcards">
-                      {layouts.map((mode) => {
-                        const p = suggest(r, mode),
-                          g = guides.find((g) => g.id === mode)!;
-                        return (
-                          <article key={mode}>
-                            <svg
-                              viewBox="-145 -145 290 290"
-                              width="100%"
-                              height="138"
-                            >
-                              <circle r="135" fill="#fffdf7" stroke="#ded7c9" />
-                              {p.items.map((a) => (
-                                <ellipse
-                                  key={a.id}
-                                  cx={a.x}
-                                  cy={a.z}
-                                  rx={a.width / 2}
-                                  ry={a.depth! / 2}
-                                  fill={a.color}
-                                />
-                              ))}
-                            </svg>
-                            <h3>{g.name}</h3>
-                            <p>{g.description}</p>
-                            <button
-                              onClick={() =>
-                                run(async () => {
-                                  check(r);
-                                  if (!(await protect()))
-                                    throw Error(
-                                      "Guarda el emplatado antes de continuar.",
-                                    );
-                                  if (!save(r)) return;
-                                  const linked = {
-                                    ...r,
-                                    id: uid(),
-                                    image: "",
-                                    projectId: p.id,
-                                    guide: g.name,
-                                    name: r.name + " · " + g.name,
-                                  };
-                                  p.name = linked.name;
-                                  if (save(linked)) create(p, mode);
-                                })
-                              }
-                            >
-                              Usar composición {g.name.toLowerCase()}
-                            </button>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  )}
                 </>
               )}
             </section>

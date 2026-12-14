@@ -9,10 +9,8 @@ import {
   editRow,
   estimated,
   scaleEstimates,
-  layouts,
-  suggest,
 } from "../src/recipes.ts";
-import { isProject, newProject, newItem } from "../src/model.ts";
+import { newProject, newItem } from "../src/model.ts";
 
 test("Las cantidades permanecen pendientes hasta introducir el precio real", () => {
   const r = blank();
@@ -60,29 +58,6 @@ test("Se conserva la receta al añadir ingredientes visibles", () => {
   assert.equal(updated.rows.length, 3);
   assert.equal(updated.rows[0].qty, "130");
   assert.equal(r.rows.length, 2);
-});
-test("Las propuestas son proyectos independientes y respetan las filas excluidas", () => {
-  const r = {
-    ...blank(),
-    name: "Plato",
-    rows: [
-      ingredient("Tofu"),
-      ingredient("Pepino"),
-      ingredient("Otro"),
-      ingredient("Sal", "omit"),
-    ],
-  };
-  const ids = new Set();
-  for (const layout of layouts) {
-    const p = suggest(r, layout);
-    assert.ok(isProject(p));
-    ids.add(p.id);
-    assert.deepEqual(
-      p.items.map((i) => i.kind),
-      ["tofu", "cucumber", "circle"],
-    );
-  }
-  assert.equal(ids.size, 4);
 });
 test("Se rechazan raciones y cantidades inválidas", () => {
   const r = { ...blank(), name: "Prueba" };
